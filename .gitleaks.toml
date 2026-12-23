@@ -1,0 +1,14 @@
+title = "Averoft Gate Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist strictly synthetic dummy secret strings used in automated tests and CI Helm lint checks"
+regexTarget = "secret"
+regexes = [
+  '''^v0[0-9]+-strong-secret-key-0123456789abcdef$''',
+  '''^oidc-e2e-strong-secret-key-0123456789$''',
+  '''^strong-prod-secret-key-0123456789abcdef$''',
+  '''^ci-dummy-secret-key-0123456789abcdef$''',
+]
