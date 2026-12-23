@@ -11,6 +11,10 @@ An infrastructure layer that enables enterprises to register AI agents, assign d
 
 Built for **enterprise AI agents**, **MCP servers and clients**, **financial and ERP automation**, **autonomous business workflows**, and **multi-agent systems**.
 
+<p align="center">
+  <img src="docs/assets/averoft-gate-demo.gif" alt="Averoft Gate intercepting a live attack chain: $24,500 PO paused, SoD self-approval denied, split-PO rolling cap hit, and payroll exfiltration blocked" width="860" />
+</p>
+
 ---
 
 ## Why Averoft Gate
@@ -39,6 +43,33 @@ Prompt guardrails break when an agent is manipulated mid-execution. **Averoft Ga
 - `pip install "averoft-gate[ha]"` — installs all three above
 
 See [`docs/limitations.md`](docs/limitations.md) for operational notes and registry release status.
+
+---
+
+## Console Preview
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/01-overview.png" alt="Overview & Live Simulator" />
+      <br /><sub><b>Overview &amp; Live Simulator</b> — Intercepts high-value POs, SoD violations, split-PO smurfing &amp; payroll leaks.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/02-approvals.png" alt="Human-in-the-Loop Approval Queue" />
+      <br /><sub><b>Approval Queue</b> — HMAC-signed pauses, quorum voting, escalation timers &amp; Slack/Teams callbacks.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/03-policy.png" alt="Policy Studio, Diff & Rollback" />
+      <br /><sub><b>Policy Studio &amp; Diff</b> — YAML rules, hidden tools, PII redaction, dry-run tester &amp; 1-click rollback.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/04-audit.png" alt="SHA-256 Audit Chain & Compliance Packs" />
+      <br /><sub><b>Audit Chain &amp; Compliance Packs</b> — Tamper-evident SHA-256 verification &amp; JSON/CSV/PDF exports.</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
