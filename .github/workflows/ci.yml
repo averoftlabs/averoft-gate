@@ -1,0 +1,272 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Validate policy presets
+        run: |
+          averoft-gate check policies/enterprise_erp.yaml
+          averoft-gate check policies/construction_ops.yaml
+          averoft-gate check policies/devops_guard.yaml
+      - name: Run policy regression suite
+        run: averoft-gate test-policy policies/enterprise_erp.yaml policies/tests/enterprise_erp.test.yaml
+      - name: Run pytest suite
+        run: pytest -v
+
+  typescript-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build TypeScript SDK
+        working-directory: sdks/typescript
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          node -e "import('./dist/index.js').then(m => { if (typeof m.AveroftGateClient !== 'function') process.exit(1); })"
+
+  helm-and-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+      - name: Lint and render Helm chart
+        run: |
+          helm lint deploy/helm/averoft-gate --set-string secretValues.GATE_SECRET_KEYS=ci-dummy-secret-key-0123456789abcdef
+          helm template gate deploy/helm/averoft-gate --set-string secretValues.GATE_SECRET_KEYS=ci-dummy-secret-key-0123456789abcdef > /dev/null
+      - name: Build non-root Docker image
+        run: docker build -t averoft-gate:ci .
+
+  security-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependency audit (pip-audit)
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          pip install -e .
+          pip-audit
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  ha-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: averoft_gate
+          POSTGRES_USER: averoft
+          POSTGRES_PASSWORD: ci_postgres_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install HA extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[ha,dev]"
+      - name: Run live PostgreSQL and Redis concurrency integration tests
+        env:
+          GATE_DATABASE_URL: postgresql://averoft:ci_postgres_password@127.0.0.1:5432/averoft_gate
+          GATE_REDIS_URL: redis://127.0.0.1:6379/0
+        run: |
+          python -c "
+          import concurrent.futures, os, threading
+          from averoft_gate.pg_storage import PostgresStorage
+          from averoft_gate.rate_limiter import RedisRateLimiter
+
+          pg_url = os.environ['GATE_DATABASE_URL']
+          redis_url = os.environ['GATE_REDIS_URL']
+
+          # 1. Live Postgres audit hash-chain smoke
+          s = PostgresStorage(pg_url)
+          ev = s.append_audit(tenant_id='default', event_type='ci', action='allow', reason='live pg smoke')
+          assert s.verify_audit_chain('default').valid
+
+          # 2. Live Postgres concurrent duplicate voting (pre-initialized worker connections)
+          apr = s.create_approval(
+              tenant_id='default', decision_id='dec_pg_dup', agent_id='bot', agent_role='finance',
+              session_id='s1', environment='production', tool='approve_purchase_order',
+              arguments_redacted={'amount': 15000}, arguments_hash='h', rule_id='r1', rule_name='R1',
+              rule_type='policy', severity='high', reason='ci test', required_roles=['finance'],
+              quorum=1, ttl_seconds=3600,
+          )
+          dup_workers = [PostgresStorage(pg_url) for _ in range(8)]
+          b_dup = threading.Barrier(8)
+          def _dup_vote(conn):
+              try:
+                  b_dup.wait()
+                  conn.record_approval_vote(apr.approval_id, 'Alice', 'finance', 'approve', 'ok')
+                  return True
+              except ValueError:
+                  return False
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+              assert sum(ex.map(_dup_vote, dup_workers)) == 1
+          for c in dup_workers:
+              c.close()
+
+          # 3. Live Postgres concurrent distinct 2-person quorum voting (pre-initialized)
+          apr_q = s.create_approval(
+              tenant_id='default', decision_id='dec_pg_q', agent_id='bot', agent_role='finance',
+              session_id='s2', environment='production', tool='approve_purchase_order',
+              arguments_redacted={'amount': 35000}, arguments_hash='h2', rule_id='r2', rule_name='R2',
+              rule_type='policy', severity='critical', reason='ci quorum', required_roles=['cfo', 'vp_finance'],
+              quorum=2, ttl_seconds=3600,
+          )
+          q_workers = [(PostgresStorage(pg_url), 'cfo.alice', 'cfo'), (PostgresStorage(pg_url), 'vp.bob', 'vp_finance')]
+          b_q = threading.Barrier(2)
+          def _q_vote(item):
+              conn, who, role = item
+              b_q.wait()
+              conn.record_approval_vote(apr_q.approval_id, who, role, 'approve', 'ok')
+          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+              list(ex.map(_q_vote, q_workers))
+          for conn, _, _ in q_workers:
+              conn.close()
+          final_q = s.get_approval(apr_q.approval_id)
+          assert final_q is not None and len(final_q.votes) == 2 and final_q.status == 'approved'
+          s.close()
+
+          # 4. Live Redis Lua atomic concurrent burst (pre-initialized clients)
+          rl_setup = RedisRateLimiter(redis_url)
+          rl_setup.reset()
+          rl_workers = [RedisRateLimiter(redis_url) for _ in range(12)]
+          b_rl = threading.Barrier(12)
+          def _hit(rl):
+              b_rl.wait()
+              ok, _ = rl.check_and_record('ci:burst:cap', 5, 60)
+              return ok
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+              assert sum(ex.map(_hit, rl_workers)) == 5
+          print('LIVE_HA_CONCURRENCY_OK', ev.event_hash[:12])
+          "
+
+      - name: Run live PostgreSQL pre-v0.6.0 upgrade migration test
+        env:
+          PG_ADMIN_URL: postgresql://averoft:ci_postgres_password@127.0.0.1:5432/averoft_gate
+          PG_UPGRADE_URL: postgresql://averoft:ci_postgres_password@127.0.0.1:5432/averoft_gate_upgrade
+        run: |
+          python -c "
+          import os, psycopg
+          from averoft_gate.pg_storage import PostgresStorage
+          from averoft_gate.storage import SCHEMA_VERSION
+
+          admin_url = os.environ['PG_ADMIN_URL']
+          upgrade_url = os.environ['PG_UPGRADE_URL']
+
+          with psycopg.connect(admin_url, autocommit=True) as conn:
+              conn.execute('DROP DATABASE IF EXISTS averoft_gate_upgrade')
+              conn.execute('CREATE DATABASE averoft_gate_upgrade')
+
+          # Create exact pre-v0.6.0 schema (missing authorized_operators_json, external_identities_json, bound_agent_id)
+          with psycopg.connect(upgrade_url) as conn:
+              with conn.cursor() as cur:
+                  cur.execute('''
+                      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL);
+                      CREATE TABLE tenants (tenant_id TEXT PRIMARY KEY, name TEXT NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL);
+                      CREATE TABLE users (
+                          user_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(tenant_id),
+                          email TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, password_hash TEXT,
+                          roles_json JSONB NOT NULL, auth_provider TEXT NOT NULL DEFAULT 'local',
+                          active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL
+                      );
+                      CREATE TABLE api_tokens (
+                          token_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(tenant_id),
+                          name TEXT NOT NULL, token_prefix TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+                          roles_json JSONB NOT NULL, scopes_json JSONB NOT NULL, created_by TEXT NOT NULL,
+                          expires_at TIMESTAMPTZ NOT NULL, revoked BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL
+                      );
+                      CREATE TABLE agents (
+                          tenant_id TEXT NOT NULL REFERENCES tenants(tenant_id), agent_id TEXT NOT NULL,
+                          display_name TEXT NOT NULL, owner_department TEXT NOT NULL DEFAULT 'engineering',
+                          assigned_role TEXT NOT NULL DEFAULT 'agent', permitted_tools_json JSONB NOT NULL DEFAULT '[\"*\"]'::jsonb,
+                          max_tx_amount DOUBLE PRECISION, environment TEXT NOT NULL DEFAULT 'production',
+                          bound_token_id TEXT, status TEXT NOT NULL DEFAULT 'active', expires_at TIMESTAMPTZ,
+                          created_by TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL, PRIMARY KEY (tenant_id, agent_id)
+                      );
+                  ''')
+                  cur.execute(\"INSERT INTO schema_migrations VALUES (2, NOW())\")
+                  cur.execute(\"INSERT INTO tenants VALUES ('default', 'Legacy Org', TRUE, NOW())\")
+                  cur.execute(\"INSERT INTO users VALUES ('usr_leg', 'default', 'legacy@co.test', 'Legacy User', 'h', '[\\\"finance\\\"]'::jsonb, 'local', TRUE, NOW())\")
+                  cur.execute(\"INSERT INTO api_tokens VALUES ('tok_leg', 'default', 'legacy-tok', 'ag_live_leg', 'hash_leg', '[\\\"procurement\\\"]'::jsonb, '[\\\"evaluate\\\"]'::jsonb, 'legacy@co.test', NOW() + interval '30 days', FALSE, NOW())\")
+                  cur.execute(\"INSERT INTO agents VALUES ('default', 'agent_leg', 'Legacy Buyer', 'procurement', 'procurement', '[\\\"get_*\\\"]'::jsonb, 5000, 'production', 'tok_leg', 'active', NULL, 'legacy@co.test', NOW())\")
+              conn.commit()
+
+          # Initialize v0.6.1 PostgresStorage -> triggers upgrade migration
+          upgraded = PostgresStorage(upgrade_url)
+          try:
+              with upgraded._conn.cursor() as cur:
+                  cur.execute(\"SELECT MAX(version) AS v FROM schema_migrations\")
+                  assert int(cur.fetchone()['v']) == SCHEMA_VERSION == 3
+                  cur.execute(\"SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'\")
+                  cols = {(r['table_name'], r['column_name']) for r in cur.fetchall()}
+                  assert ('agents', 'authorized_operators_json') in cols
+                  assert ('users', 'external_identities_json') in cols
+                  assert ('api_tokens', 'bound_agent_id') in cols
+
+              # Existing records preserved cleanly
+              old_user = upgraded.get_user_by_email('legacy@co.test')
+              assert old_user is not None and old_user['external_identities'] == []
+              old_tok = upgraded.lookup_api_token('hash_leg')
+              assert old_tok is not None and old_tok['bound_agent_id'] is None
+              old_agent = upgraded.get_agent('default', 'agent_leg')
+              assert old_agent is not None and old_agent['authorized_operators'] == [] and old_agent['max_tx_amount'] == 5000
+
+              # Post-upgrade write using new authorized_operators column succeeds
+              new_agent = upgraded.register_agent(
+                  tenant_id='default', agent_id='agent_new', display_name='New Agent',
+                  owner_department='finance', assigned_role='finance', permitted_tools=['get_*'],
+                  max_tx_amount=1000, environment='production', bound_token_id=None,
+                  expires_days=30, created_by='legacy@co.test', authorized_operators=['legacy@co.test'],
+              )
+              assert new_agent['authorized_operators'] == ['legacy@co.test']
+              print('LIVE_PG_UPGRADE_MIGRATION_OK')
+          finally:
+              upgraded.close()
+          "

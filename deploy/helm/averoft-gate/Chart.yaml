@@ -1,0 +1,10 @@
+apiVersion: v2
+name: averoft-gate
+description: Open-source runtime governance infrastructure for AI agents and MCP servers.
+type: application
+version: 0.6.1
+appVersion: "0.6.1"
+home: https://github.com/averoftlabs/averoft-gate
+maintainers:
+  - name: Averoft Labs
+    email: labs@averoft.com

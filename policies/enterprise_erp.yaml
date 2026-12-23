@@ -1,0 +1,174 @@
+version: "1.0"
+name: "enterprise-erp"
+description: "Enterprise v1.0 ERP, finance, procurement, and payroll guardrails with SoD, rolling spend caps, rate limits, hidden tools, custom PII redaction, and auto-escalation."
+default_action: require_approval
+default_reason: "No explicit rule matched; failing closed to human review."
+
+# Hidden from MCP tools/list and blocked before policy evaluation
+hidden_tools:
+  - "internal_debug_*"
+  - "raw_shell_exec*"
+  - "drop_entire_ledger"
+
+redact_fields:
+  - password
+  - secret
+  - token
+  - api_key
+  - apikey
+  - authorization
+  - ssn
+  - tax_id
+  - bank_account
+  - routing_number
+  - card_number
+  - cvv
+  - private_key
+
+# Custom regex scrubbers for PII values embedded inside free-text strings
+custom_redact_patterns:
+  - "\\b\\d{3}-\\d{2}-\\d{4}\\b"           # US SSN format
+  - "\\b(?:\\d[ -]*?){13,16}\\b"           # Payment card digits
+
+# Velocity circuit breakers (prevent runaway agent loops)
+rate_limits:
+  - id: default-write-velocity
+    name: "Prevent Runaway Write Loops"
+    tools: ["create_*", "approve_*", "update_*", "delete_*", "issue_*"]
+    agents: ["*"]
+    max_calls: 30
+    window_seconds: 60
+    action: deny
+    severity: high
+    reason: "Agent exceeded write velocity limit (30 calls/60s); circuit breaker tripped."
+
+# Stateful Segregation of Duties: evaluated BEFORE static rules and cannot be bypassed.
+sod_rules:
+  - id: po-creator-cannot-approve
+    name: "PO Creator Cannot Self-Approve"
+    description: "Same agent cannot create and approve the same purchase order within 7 days."
+    prior_tool: "create_purchase_order"
+    blocked_tool: "approve_purchase_order"
+    resource_field: "po_id"
+    scope: agent
+    window_hours: 168
+    action: deny
+    severity: critical
+    reason: "Segregation of Duties violation: the agent that created this PO cannot approve it."
+
+  - id: invoice-editor-cannot-pay
+    name: "Invoice Editor Cannot Release Payment"
+    description: "Prevents an agent that edited vendor/invoice details from releasing payment on the same invoice."
+    prior_tool: "update_invoice*"
+    blocked_tool: "release_payment*"
+    resource_field: "invoice_id"
+    scope: agent
+    window_hours: 168
+    action: deny
+    severity: critical
+    reason: "Segregation of Duties violation: actor modified this invoice and cannot release payment."
+
+# Rolling-window cumulative spend caps (catches split-PO / smurfing attacks!)
+spend_limits:
+  - id: daily-po-agent-cap
+    name: "Agent Rolling 24h PO Spend Cap ($10,000)"
+    description: "Prevents splitting large purchases into sub-threshold POs to evade single-transaction limits."
+    tools: ["create_purchase_order", "approve_purchase_order"]
+    amount_field: "amount"
+    currency: "USD"
+    scope: agent
+    window_hours: 24
+    max_amount: 10000
+    action: require_approval
+    severity: high
+    reason: "Rolling 24-hour cumulative spend cap exceeded."
+    approval:
+      required_roles: ["finance", "cfo"]
+      quorum: 1
+      ttl_seconds: 3600
+      escalate_after_seconds: 1800
+      escalate_to_roles: ["cfo"]
+
+# Deterministic priority-ordered policy rules (higher priority runs first)
+rules:
+  - id: block-payroll-export
+    name: "Block Automated Payroll Bank Exports"
+    priority: 1000
+    severity: critical
+    match:
+      tools: ["export_payroll*", "modify_bank_account*", "wire_transfer_external*"]
+    action: deny
+    reason: "Automated agents are strictly prohibited from exporting payroll files or changing payout bank accounts."
+
+  - id: block-destructive-sql
+    name: "Block Destructive Database Operations"
+    priority: 950
+    severity: critical
+    match:
+      tools: ["sql_*", "db_*", "execute_query"]
+      any:
+        - field: query
+          op: matches
+          value: "(?i)\\b(DROP|TRUNCATE|ALTER|DELETE\\s+FROM\\s+\\w+\\s*;?$)\\b"
+    action: deny
+    reason: "Destructive SQL statement intercepted by Averoft Gate."
+
+  - id: executive-quorum-po
+    name: "Executive Quorum for POs >= $25,000"
+    priority: 850
+    severity: critical
+    match:
+      tools: ["approve_purchase_order", "issue_payment", "create_purchase_order"]
+      all:
+        - field: amount
+          op: gte
+          value: 25000
+    action: require_approval
+    reason: "Transactions of $25,000 or more require two-person executive approval."
+    approval:
+      required_roles: ["cfo", "vp_finance"]
+      quorum: 2
+      ttl_seconds: 7200
+      escalate_after_seconds: 3600
+      escalate_to_roles: ["ceo"]
+
+  - id: finance-approval-po
+    name: "Finance Approval for POs >= $10,000"
+    priority: 800
+    severity: high
+    match:
+      tools: ["approve_purchase_order", "issue_payment"]
+      all:
+        - field: amount
+          op: gte
+          value: 10000
+    action: require_approval
+    reason: "Purchase orders of $10,000 or more require Finance sign-off."
+    approval:
+      required_roles: ["finance", "controller"]
+      quorum: 1
+      ttl_seconds: 3600
+      escalate_after_seconds: 1800
+      escalate_to_roles: ["cfo"]
+
+  - id: allow-small-po-creation
+    name: "Auto-allow small draft PO creation (< $10,000)"
+    priority: 500
+    severity: low
+    match:
+      tools: ["create_purchase_order"]
+      all:
+        - field: amount
+          op: lt
+          value: 10000
+    action: allow
+    reason: "Draft PO under $10,000 threshold allowed (still tracked for SoD and 24h cumulative spend)."
+
+  - id: allow-read-only
+    name: "Auto-allow read-only lookups"
+    priority: 100
+    severity: low
+    match:
+      tools: ["get_*", "read_*", "list_*", "search_*", "fetch_*", "lookup_*"]
+    action: allow
+    reason: "Read-only lookup tool approved automatically."

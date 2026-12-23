@@ -1,0 +1,70 @@
+version: "1.0"
+name: "construction-ops"
+description: "Controls for AI agents managing construction BOQs, subcontractor variations, site material orders, and progress claims."
+default_action: require_approval
+default_reason: "Unclassified construction ERP action held for Project Manager review."
+
+sod_rules:
+  - id: boq-estimator-cannot-certify
+    name: "BOQ Estimator Cannot Certify Payment Claim"
+    prior_tool: "submit_variation*"
+    blocked_tool: "certify_progress_claim*"
+    resource_field: "contract_id"
+    scope: agent
+    window_hours: 720
+    action: deny
+    severity: critical
+    reason: "Segregation of Duties: agent that submitted a variation cannot certify progress claims on the same contract."
+
+spend_limits:
+  - id: site-material-weekly-cap
+    name: "Site Material Order Cap ($15,000 / 7d)"
+    tools: ["order_site_materials", "create_purchase_order"]
+    amount_field: "amount"
+    currency: "USD"
+    scope: agent
+    window_hours: 168
+    max_amount: 15000
+    action: require_approval
+    severity: high
+    reason: "Cumulative site material spend crossed $15,000 weekly threshold."
+    approval:
+      required_roles: ["project_manager", "quantity_surveyor"]
+      quorum: 1
+      ttl_seconds: 7200
+
+rules:
+  - id: block-lien-waiver-override
+    name: "Block Automated Lien Waiver Overrides"
+    priority: 1000
+    severity: critical
+    match:
+      tools: ["waive_lien*", "override_safety_hold*", "delete_daily_site_log*"]
+    action: deny
+    reason: "Legal and safety compliance holds cannot be bypassed by AI agents."
+
+  - id: approve-large-variation
+    name: "Two-Person Approval for Variations >= $5,000"
+    priority: 800
+    severity: high
+    match:
+      tools: ["approve_variation*", "certify_progress_claim*"]
+      all:
+        - field: amount
+          op: gte
+          value: 5000
+    action: require_approval
+    reason: "Contract variations of $5,000+ require Quantity Surveyor + Project Manager sign-off."
+    approval:
+      required_roles: ["quantity_surveyor", "project_manager"]
+      quorum: 2
+      ttl_seconds: 7200
+
+  - id: allow-site-lookups
+    name: "Allow BOQ, schedule, and inventory reads"
+    priority: 100
+    severity: low
+    match:
+      tools: ["get_*", "read_*", "list_*", "check_inventory*"]
+    action: allow
+    reason: "Read-only site query auto-allowed."

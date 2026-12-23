@@ -1,0 +1,62 @@
+services:
+  averoft-gate:
+    build: .
+    container_name: averoft-gate
+    ports:
+      - "8080:8080"
+    environment:
+      - GATE_HOST=0.0.0.0
+      - GATE_PORT=8080
+      - GATE_SECRET_KEYS=${GATE_SECRET_KEYS:?Set GATE_SECRET_KEYS to a 32+ char random secret}
+      - GATE_AUTH_REQUIRED=${GATE_AUTH_REQUIRED:-true}
+      - GATE_DEMO_MODE=${GATE_DEMO_MODE:-false}
+      - GATE_ADMIN_API_KEY=${GATE_ADMIN_API_KEY:-}
+      - GATE_POLICY_PATH=/app/policies/enterprise_erp.yaml
+      - GATE_DB_PATH=/data/averoft_gate.db
+      - GATE_DATABASE_URL=${GATE_DATABASE_URL:-}
+      - GATE_REDIS_URL=${GATE_REDIS_URL:-}
+      - GATE_CORS_ORIGINS=${GATE_CORS_ORIGINS:-}
+      - GATE_MCP_UPSTREAM_URL=${GATE_MCP_UPSTREAM_URL:-}
+      - GATE_SLACK_WEBHOOK_URL=${GATE_SLACK_WEBHOOK_URL:-}
+      - GATE_SLACK_SIGNING_SECRET=${GATE_SLACK_SIGNING_SECRET:-}
+      - GATE_TEAMS_WEBHOOK_URL=${GATE_TEAMS_WEBHOOK_URL:-}
+      - GATE_TEAMS_SIGNING_SECRET=${GATE_TEAMS_SIGNING_SECRET:-}
+      - GATE_SIEM_URL=${GATE_SIEM_URL:-}
+      - GATE_SIEM_SECRET=${GATE_SIEM_SECRET:-}
+      - GATE_OIDC_ISSUER=${GATE_OIDC_ISSUER:-}
+      - GATE_OIDC_CLIENT_ID=${GATE_OIDC_CLIENT_ID:-}
+      - GATE_OIDC_CLIENT_SECRET=${GATE_OIDC_CLIENT_SECRET:-}
+      - GATE_OIDC_REDIRECT_URI=${GATE_OIDC_REDIRECT_URI:-}
+      - GATE_OIDC_ROLE_MAP=${GATE_OIDC_ROLE_MAP:-}
+    volumes:
+      - ./data:/data
+      - ./policies:/app/policies:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["ha"]
+    environment:
+      POSTGRES_DB: averoft_gate
+      POSTGRES_USER: averoft
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-postgres}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["ha"]
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

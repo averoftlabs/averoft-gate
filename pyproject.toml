@@ -1,0 +1,83 @@
+[build-system]
+requires = ["setuptools>=69.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "averoft-gate"
+version = "0.6.1"
+description = "Open-source runtime governance infrastructure for AI agents and MCP servers: policy enforcement, Agent Identity Registry, SoD, spend caps, RBAC, OIDC JWKS, PostgreSQL/Redis HA, and tamper-evident audit trails."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Averoft Labs", email = "labs@averoft.com" }
+]
+keywords = [
+  "ai-agents",
+  "runtime-governance",
+  "mcp",
+  "model-context-protocol",
+  "ai-security",
+  "human-in-the-loop",
+  "segregation-of-duties",
+  "rbac",
+  "oidc",
+  "audit-log",
+  "erp"
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Information Technology",
+  "Intended Audience :: Financial and Insurance Industry",
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+  "Topic :: Software Development :: Libraries :: Application Frameworks",
+]
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn>=0.30.0",
+  "pydantic>=2.7.0",
+  "pyyaml>=6.0.1",
+  "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+sso = [
+  "cryptography>=42.0.0",
+]
+postgres = [
+  "psycopg[binary]>=3.2.0",
+]
+redis = [
+  "redis>=5.0.0",
+]
+ha = [
+  "cryptography>=42.0.0",
+  "psycopg[binary]>=3.2.0",
+  "redis>=5.0.0",
+]
+dev = [
+  "pytest>=8.0.0",
+  "cryptography>=42.0.0",
+]
+
+[project.scripts]
+averoft-gate = "averoft_gate.cli:main"
+
+[project.urls]
+Homepage = "https://averoft.com/labs"
+Repository = "https://github.com/averoftlabs/averoft-gate"
+Issues = "https://github.com/averoftlabs/averoft-gate/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+averoft_gate = ["static/**/*", "static/*", "bundled_policies/*.yaml"]

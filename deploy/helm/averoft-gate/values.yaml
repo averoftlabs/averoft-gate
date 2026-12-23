@@ -1,0 +1,41 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/averoftlabs/averoft-gate
+  tag: "0.6.1"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+
+env:
+  GATE_HOST: "0.0.0.0"
+  GATE_PORT: "8080"
+  GATE_AUTH_REQUIRED: "true"
+  GATE_DEMO_MODE: "false"
+  GATE_POLICY_PATH: "/app/policies/enterprise_erp.yaml"
+
+# Recommended for production: externally managed Secret (Vault / ExternalSecrets / SealedSecrets).
+# If empty, templates/secret.yaml creates a Secret using secretValues below.
+existingSecret: ""
+
+# Only used when existingSecret is empty. Never commit real credentials to Git.
+secretValues:
+  GATE_SECRET_KEYS: ""
+  GATE_ADMIN_API_KEY: ""
+  GATE_SLACK_SIGNING_SECRET: ""
+  GATE_SLACK_WEBHOOK_URL: ""
+  GATE_TEAMS_SIGNING_SECRET: ""
+  GATE_TEAMS_WEBHOOK_URL: ""
+  GATE_WEBHOOK_SECRET: ""
+  GATE_SIEM_SECRET: ""
+  GATE_OIDC_CLIENT_SECRET: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

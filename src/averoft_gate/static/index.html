@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Averoft Gate Enterprise v1.0 — AI Agent & MCP Firewall</title>
+  <style>
+    :root {
+      --bg: #0b0f17; --surface: #111827; --surface-2: #161f31; --border: #243045;
+      --text: #e5ecf6; --muted: #8ea0ba; --accent: #38bdf8; --accent-soft: rgba(56,189,248,0.14);
+      --green: #22c55e; --green-soft: rgba(34,197,94,0.14);
+      --amber: #f59e0b; --amber-soft: rgba(245,158,11,0.14);
+      --red: #ef4444; --red-soft: rgba(239,68,68,0.14);
+      --purple: #a78bfa; --purple-soft: rgba(167,139,250,0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body.light {
+      --bg: #f1f5f9; --surface: #ffffff; --surface-2: #f8fafc; --border: #cbd5e1;
+      --text: #0f172a; --muted: #475569; --accent: #0284c7; --accent-soft: rgba(2,132,199,0.12);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13.5px; }
+    .layout { display: flex; min-height: 100vh; }
+    .sidebar { width: 256px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+    .brand { padding: 18px 16px 14px; border-bottom: 1px solid var(--border); }
+    .brand-row { display: flex; align-items: center; gap: 10px; }
+    .logo { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #0ea5e9, #6366f1); display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; font-size: 15px; box-shadow: 0 0 18px rgba(14,165,233,0.3); }
+    .brand-title { font-weight: 700; font-size: 15px; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+    .nav { padding: 10px; display: flex; flex-direction: column; gap: 3px; flex: 1; overflow-y: auto; }
+    .nav-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 1px solid transparent; background: transparent; color: var(--muted); padding: 9px 11px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; text-align: left; }
+    .nav-btn:hover { background: var(--surface-2); color: var(--text); }
+    .nav-btn.active { background: var(--accent-soft); border-color: rgba(56,189,248,0.3); color: var(--accent); font-weight: 600; }
+    .badge-count { background: var(--amber); color: #111; font-weight: 700; font-size: 11px; padding: 1px 7px; border-radius: 999px; }
+    .badge-count.zero { background: var(--surface-2); color: var(--muted); }
+    .badge-count.red { background: var(--red); color: #fff; }
+    .sidebar-foot { padding: 12px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+    .sidebar-foot a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .main { flex: 1; padding: 22px 26px 48px; max-width: 1380px; width: 100%; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; gap: 12px; flex-wrap: wrap; }
+    .page-title { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+    .page-desc { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; }
+    .status-pills { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; border: 1px solid var(--border); background: var(--surface); }
+    .pill.ok { border-color: rgba(34,197,94,0.4); background: var(--green-soft); color: #22c55e; }
+    .pill.bad { border-color: rgba(239,68,68,0.45); background: var(--red-soft); color: #ef4444; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 11px; margin-bottom: 16px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 15px 17px; }
+    .kpi-label { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+    .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .c-green { color: #22c55e; } .c-red { color: #ef4444; } .c-amber { color: #f59e0b; } .c-purple { color: #a78bfa; } .c-accent { color: var(--accent); }
+    .two-col { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 14px; }
+    .even-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 980px) { .two-col, .even-col { grid-template-columns: 1fr; } .sidebar { display: none; } }
+    .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px; flex-wrap: wrap; }
+    .section-title { margin: 0; font-size: 14.5px; font-weight: 650; }
+    .btn { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; }
+    .btn:hover { filter: brightness(1.1); }
+    .btn-primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+    .btn-approve { background: var(--green-soft); border-color: rgba(34,197,94,0.45); color: #22c55e; }
+    .btn-reject { background: var(--red-soft); border-color: rgba(239,68,68,0.45); color: #ef4444; }
+    .btn-sm { padding: 4px 9px; font-size: 11.5px; }
+    input, select, textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; font-family: inherit; font-size: 12.5px; }
+    textarea.code { font-family: var(--mono); font-size: 11.5px; line-height: 1.48; min-height: 360px; }
+    label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; font-weight: 500; }
+    .tag { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+    .tag-allow, .tag-approved { background: var(--green-soft); color: #22c55e; border: 1px solid rgba(34,197,94,0.35); }
+    .tag-deny, .tag-critical, .tag-rejected, .tag-kill_switch { background: var(--red-soft); color: #ef4444; border: 1px solid rgba(239,68,68,0.35); }
+    .tag-require_approval, .tag-pending, .tag-high { background: var(--amber-soft); color: #f59e0b; border: 1px solid rgba(245,158,11,0.35); }
+    .tag-sod, .tag-break_glass { background: var(--purple-soft); color: #a78bfa; border: 1px solid rgba(167,139,250,0.4); }
+    .tag-low, .tag-medium, .tag-expired, .tag-rate_limit { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+    .mono { font-family: var(--mono); font-size: 11.2px; }
+    pre.json { background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 9px 11px; overflow-x: auto; font-family: var(--mono); font-size: 11px; margin: 6px 0; line-height: 1.45; }
+    .sim-step { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); margin-bottom: 7px; }
+    .approval-card { border: 1px solid var(--border); background: var(--surface-2); border-radius: 9px; padding: 13px 15px; margin-bottom: 10px; }
+    .row-gap { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+    .mb-10 { margin-bottom: 10px; } .mt-8 { margin-top: 8px; }
+    .hidden { display: none !important; }
+    .empty { color: var(--muted); padding: 20px 10px; text-align: center; font-size: 12.5px; }
+    .toast { position: fixed; bottom: 18px; right: 18px; background: var(--surface); border: 1px solid var(--accent); color: var(--text); padding: 9px 14px; border-radius: 9px; font-size: 12.5px; box-shadow: 0 10px 28px rgba(0,0,0,0.45); z-index: 120; }
+    .toast.err { border-color: var(--red); }
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: flex; align-items: center; justify-content: center; z-index: 110; }
+    .modal { width: 380px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-row">
+        <div class="logo">AG</div>
+        <div>
+          <div class="brand-title">Averoft Gate <span style="font-size:10px;color:var(--accent);font-weight:700">v0.6</span></div>
+          <div class="brand-sub">Enterprise AI &amp; MCP Firewall</div>
+        </div>
+      </div>
+    </div>
+    <nav class="nav">
+      <button class="nav-btn active" data-tab="overview"><span>Overview &amp; Simulator</span></button>
+      <button class="nav-btn" data-tab="approvals"><span>Approval Queue</span><span id="nav-pending" class="badge-count zero">0</span></button>
+      <button class="nav-btn" data-tab="agents"><span>Kill Switch &amp; Grants</span><span id="nav-frozen" class="badge-count zero">0</span></button>
+      <button class="nav-btn" data-tab="policy"><span>Policy Studio &amp; Diff</span></button>
+      <button class="nav-btn" data-tab="audit"><span>Audit &amp; Compliance</span></button>
+      <button class="nav-btn" data-tab="access"><span>Users, Tokens &amp; Tenants</span></button>
+      <button class="nav-btn" data-tab="integrate"><span>Integrate (MCP / SDKs)</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div><strong>Averoft Labs</strong> · Apache 2.0</div>
+      <div class="mt-8">Need custom SAP / NetSuite / Procore connectors or managed HA deployment?<br><a href="https://averoft.com" target="_blank" rel="noopener">Contact Averoft &rarr;</a></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 class="page-title" id="page-title">Overview &amp; Live Simulator</h1>
+        <p class="page-desc" id="page-desc">Runtime policy, Segregation of Duties, Kill Switch, RBAC, and tamper-evident compliance.</p>
+      </div>
+      <div class="status-pills">
+        <select id="tenant-select" style="width:auto;padding:5px 8px;font-size:12px" title="Active Tenant"></select>
+        <span class="pill" id="policy-pill">Policy: loading…</span>
+        <span class="pill ok" id="integrity-pill"><span class="dot"></span>Chain Verified</span>
+        <button class="btn btn-sm" id="btn-theme" title="Toggle Dark/Light">Theme</button>
+        <button class="btn btn-sm" id="btn-auth">Sign In</button>
+        <button class="btn btn-sm" id="btn-refresh">Refresh</button>
+      </div>
+    </header>
+
+    <!-- OVERVIEW -->
+    <section id="tab-overview">
+      <div class="kpi-grid">
+        <div class="card"><div class="kpi-label">Evaluations</div><div class="kpi-val c-accent" id="k-total">0</div><div class="kpi-sub">REST + HTTP/stdio MCP</div></div>
+        <div class="card"><div class="kpi-label">Auto-Allowed</div><div class="kpi-val c-green" id="k-allowed">0</div><div class="kpi-sub">Low-risk matches</div></div>
+        <div class="card"><div class="kpi-label">Pending Approval</div><div class="kpi-val c-amber" id="k-pending">0</div><div class="kpi-sub">HMAC MRTR paused</div></div>
+        <div class="card"><div class="kpi-label">Blocked / Denied</div><div class="kpi-val c-red" id="k-blocked">0</div><div class="kpi-sub">Hard stops + kill switch</div></div>
+        <div class="card"><div class="kpi-label">SoD Violations</div><div class="kpi-val c-purple" id="k-sod">0</div><div class="kpi-sub">Self-approval caught</div></div>
+        <div class="card"><div class="kpi-label">Frozen Agents</div><div class="kpi-val c-red" id="k-frozen">0</div><div class="kpi-sub">Kill switch active</div></div>
+      </div>
+      <div class="two-col">
+        <div class="card">
+          <div class="section-head">
+            <h2 class="section-title">Interactive Attack &amp; Governance Simulator</h2>
+            <button class="btn btn-primary btn-sm" onclick="runSim('full_attack_chain')">Run Full Attack Chain</button>
+          </div>
+          <div class="row-gap mb-10">
+            <button class="btn btn-sm" onclick="runSim('safe_read_lookup')">Safe Read</button>
+            <button class="btn btn-sm" onclick="runSim('erp_po_over_limit')">PO Over $10k</button>
+            <button class="btn btn-sm" onclick="runSim('sod_self_approval')">SoD Self-Approval</button>
+            <button class="btn btn-sm" onclick="runSim('cumulative_spend_breach')">Split-PO Smurfing</button>
+            <button class="btn btn-sm" onclick="runSim('payroll_exfiltration')">Payroll Leak</button>
+          </div>
+          <div id="sim-output"><div class="empty">Click <strong>Run Full Attack Chain</strong> to test all controls live without LLM API keys.</div></div>
+        </div>
+        <div class="card">
+          <div class="section-head">
+            <h2 class="section-title">Recent Decisions</h2>
+            <button class="btn btn-sm" onclick="switchTab('audit')">Audit Log &rarr;</button>
+          </div>
+          <div id="recent-feed"><div class="empty">No events yet.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- APPROVALS -->
+    <section id="tab-approvals" class="hidden">
+      <div class="card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Human-in-the-Loop Approval Queue</h2>
+            <div class="kpi-sub">Keyboard triage: press <strong>A</strong> to approve or <strong>R</strong> to reject the top pending item.</div>
+          </div>
+          <div class="row-gap">
+            <button class="btn btn-sm" onclick="runEscalations()">Check Escalations</button>
+            <select id="approval-filter" style="width:auto"><option value="pending">Pending</option><option value="">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="expired">Expired</option></select>
+          </div>
+        </div>
+        <div id="approvals-list"><div class="empty">No approval requests.</div></div>
+      </div>
+    </section>
+
+    <!-- KILL SWITCH, AGENT REGISTRY & BREAK-GLASS -->
+    <section id="tab-agents" class="hidden">
+      <div class="card mb-10">
+        <h2 class="section-title mb-10">Agent Identity &amp; Authority Registry</h2>
+        <p class="page-desc mb-10">Bind API tokens to server-side agent identities, roles, permitted tool globs, and transaction caps so callers cannot spoof privileges.</p>
+        <div class="row-gap mb-10">
+          <input id="reg-agent-id" placeholder="agent-id (e.g. buyer-01)" style="max-width:160px" />
+          <input id="reg-agent-name" placeholder="Display Name" style="flex:1" />
+          <input id="reg-agent-role" placeholder="Assigned Role" value="procurement" style="max-width:130px" />
+          <input id="reg-agent-tools" placeholder="get_*, create_purchase_order" value="*" style="flex:1" />
+          <input id="reg-agent-max" type="number" placeholder="Max Tx $" style="max-width:110px" />
+          <input id="reg-agent-tok" placeholder="Bound Token ID (optional)" style="max-width:160px" />
+          <button class="btn btn-primary btn-sm" onclick="registerAgent()">Register Agent</button>
+        </div>
+        <div id="registered-agents-list"><div class="empty">No registered agents yet.</div></div>
+      </div>
+      <div class="even-col">
+        <div class="card">
+          <h2 class="section-title mb-10">Agent Kill Switch (Instant Freeze)</h2>
+          <p class="page-desc mb-10">Use <span class="mono">*</span> to freeze ALL agents in the active tenant immediately. Frozen agents cannot be bypassed by Break-Glass grants.</p>
+          <div class="row-gap mb-10">
+            <input id="freeze-agent-id" placeholder="Agent ID (e.g. finance-agent-02 or *)" style="flex:1" />
+            <input id="freeze-reason" placeholder="Reason" style="flex:1" />
+            <button class="btn btn-reject btn-sm" onclick="freezeAgent()">Freeze Agent</button>
+          </div>
+          <div id="frozen-list"><div class="empty">No agents frozen.</div></div>
+        </div>
+        <div class="card">
+          <h2 class="section-title mb-10">Break-Glass Temporary Grants</h2>
+          <p class="page-desc mb-10">Grant time-bound elevated access with mandatory justification &amp; immutable audit log.</p>
+          <div class="mb-10"><label>Agent ID</label><input id="bg-agent" placeholder="procurement-agent-01" /></div>
+          <div class="mb-10"><label>Tools (comma-separated globs)</label><input id="bg-tools" placeholder="create_purchase_order, get_*" /></div>
+          <div class="row-gap mb-10">
+            <div style="flex:1"><label>Justification</label><input id="bg-reason" placeholder="Emergency outage INC-402" /></div>
+            <div style="width:120px"><label>Duration (sec)</label><input id="bg-dur" type="number" value="1800" /></div>
+          </div>
+          <button class="btn btn-primary btn-sm mb-10" onclick="createBreakGlass()">Issue Grant</button>
+          <div id="bg-list"><div class="empty">No break-glass grants.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- POLICY STUDIO & DIFF -->
+    <section id="tab-policy" class="hidden">
+      <div class="two-col">
+        <div class="card">
+          <div class="section-head">
+            <h2 class="section-title">Active YAML Policy</h2>
+            <div class="row-gap">
+              <select id="preset-select" style="width:auto"></select>
+              <button class="btn btn-sm" onclick="loadSelectedPreset()">Load Preset</button>
+              <button class="btn btn-primary btn-sm" onclick="savePolicy()">Validate &amp; Apply</button>
+            </div>
+          </div>
+          <textarea id="policy-editor" class="code" spellcheck="false"></textarea>
+          <div id="policy-msg" class="kpi-sub mt-8"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card">
+            <h2 class="section-title mb-10">Dry-Run Policy Tester</h2>
+            <div class="row-gap mb-10">
+              <input id="test-agent" value="procurement-agent-01" placeholder="Agent ID" style="flex:1" />
+              <input id="test-role" value="procurement" placeholder="Role" style="width:130px" />
+            </div>
+            <div class="mb-10"><input id="test-tool" value="approve_purchase_order" placeholder="Tool name" /></div>
+            <textarea id="test-args" class="code" style="min-height:95px">{"po_id":"PO-9910","vendor":"Pacific Metals","amount":28000}</textarea>
+            <button class="btn btn-primary btn-sm mt-8" onclick="runDryTest()">Test Decision (Dry Run)</button>
+            <div id="test-result" class="mt-8"></div>
+          </div>
+          <div class="card">
+            <h2 class="section-title mb-10">Version History, Diff &amp; Rollback</h2>
+            <div id="policy-history-list"><div class="empty">No history yet.</div></div>
+            <pre id="policy-diff-box" class="json hidden"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AUDIT & COMPLIANCE -->
+    <section id="tab-audit" class="hidden">
+      <div class="card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">SHA-256 Audit Chain &amp; Compliance Evidence Packs</h2>
+            <div class="kpi-sub">Mapped to SOC 2 (CC6.1/CC6.3/CC7.2), ISO 27001 (A.5.3/A.8.2/A.8.15), and OWASP LLM06.</div>
+          </div>
+          <div class="row-gap">
+            <select id="audit-filter" style="width:auto"><option value="">All actions</option><option value="allow">Allowed</option><option value="require_approval">Approval</option><option value="deny">Denied</option></select>
+            <button class="btn btn-sm" onclick="verifyChain()">Verify Integrity</button>
+            <button class="btn btn-sm" onclick="downloadCompliance('json')">JSON Pack</button>
+            <button class="btn btn-sm" onclick="downloadCompliance('csv')">CSV</button>
+            <button class="btn btn-primary btn-sm" onclick="downloadCompliance('pdf')">PDF Evidence</button>
+          </div>
+        </div>
+        <div id="verify-banner" class="mb-10 hidden"></div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>#</th><th>Time (UTC)</th><th>Event</th><th>Agent / Tool</th><th>Action</th><th>Rule &amp; Reason</th><th>Hash Chain</th></tr></thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- USERS, TOKENS & TENANTS -->
+    <section id="tab-access" class="hidden">
+      <div class="even-col mb-10">
+        <div class="card">
+          <h2 class="section-title mb-10">Local Users &amp; RBAC Roles</h2>
+          <div class="row-gap mb-10">
+            <input id="u-email" placeholder="cfo@company.com" style="flex:1" />
+            <input id="u-name" placeholder="Display name" style="flex:1" />
+          </div>
+          <div class="row-gap mb-10">
+            <input id="u-pass" type="password" placeholder="Password (min 8 chars)" style="flex:1" />
+            <input id="u-roles" placeholder="cfo, finance" value="approver, finance" style="flex:1" />
+            <input id="u-ext" placeholder="slack:cfo.dana, teams:dana" style="flex:1" />
+            <button class="btn btn-primary btn-sm" onclick="createUser()">Create User</button>
+          </div>
+          <div id="users-list"><div class="empty">No local users yet.</div></div>
+        </div>
+        <div class="card">
+          <h2 class="section-title mb-10">Service API Tokens (<span class="mono">ag_live_…</span>)</h2>
+          <div class="row-gap mb-10">
+            <input id="t-name" placeholder="erp-agent-prod" style="flex:1" />
+            <input id="t-roles" placeholder="agent" value="agent" style="width:120px" />
+            <button class="btn btn-primary btn-sm" onclick="createToken()">Generate Token</button>
+          </div>
+          <div id="new-token-box" class="hidden mb-10"></div>
+          <div id="tokens-list"><div class="empty">No API tokens yet.</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2 class="section-title mb-10">Multi-Tenant Workspaces</h2>
+        <div class="row-gap mb-10">
+          <input id="ten-id" placeholder="tenant-id (e.g. australia-ops)" style="max-width:240px" />
+          <input id="ten-name" placeholder="Display Name (e.g. Australia Construction Ops)" style="flex:1" />
+          <button class="btn btn-primary btn-sm" onclick="createTenant()">Create Workspace</button>
+        </div>
+        <div id="tenants-list"></div>
+      </div>
+    </section>
+
+    <!-- INTEGRATE -->
+    <section id="tab-integrate" class="hidden">
+      <div class="card mb-10">
+        <h2 class="section-title mb-10">1. Local stdio MCP Proxy (Claude Desktop / Cursor / CLI Agents)</h2>
+        <pre class="json">averoft-gate stdio-proxy --policy policies/enterprise_erp.yaml -- python your_mcp_server.py</pre>
+      </div>
+      <div class="card mb-10">
+        <h2 class="section-title mb-10">2. Python Drop-In Decorator SDK</h2>
+        <pre class="json">from averoft_gate.sdk import AveroftGateClient
+
+gate = AveroftGateClient("http://127.0.0.1:8080", api_key="ag_live_...")
+
+@gate.protect(tool="approve_purchase_order", agent_id="finance-bot", agent_role="finance")
+def approve_po(po_id: str, amount: float):
+    return f"Approved {po_id} for ${amount}"</pre>
+      </div>
+      <div class="card mb-10">
+        <h2 class="section-title mb-10">3. TypeScript / Node SDK (<span class="mono">sdks/typescript/index.ts</span>)</h2>
+        <pre class="json">import { AveroftGateClient } from "@averoftlabs/gate-sdk";
+
+const gate = new AveroftGateClient({ baseUrl: "http://127.0.0.1:8080", apiKey: "ag_live_..." });
+await gate.guard(
+  { agent_id: "erp-bot", tool: "approve_purchase_order", arguments: { po_id: "PO-1", amount: 24500 } },
+  async () => erp.approvePO("PO-1")
+);</pre>
+      </div>
+      <div class="card">
+        <h2 class="section-title mb-10">4. Prometheus Metrics &amp; CI Policy Testing</h2>
+        <pre class="json">GET /metrics
+averoft-gate check policies/enterprise_erp.yaml
+averoft-gate test-policy policies/enterprise_erp.yaml policies/tests/enterprise_erp.test.yaml</pre>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Login Modal -->
+<div id="login-modal" class="modal-bg hidden">
+  <div class="modal">
+    <h2 class="section-title mb-10">Sign in to Averoft Gate</h2>
+    <div class="mb-10"><label>Email</label><input id="login-email" placeholder="admin@company.com" /></div>
+    <div class="mb-10"><label>Password</label><input id="login-pass" type="password" placeholder="••••••••" /></div>
+    <div class="row-gap">
+      <button class="btn btn-primary" onclick="doLogin()">Sign In</button>
+      <a id="oidc-link" class="btn hidden" href="/v1/auth/oidc/login">SSO (OIDC)</a>
+      <button class="btn" onclick="document.getElementById('login-modal').classList.add('hidden')">Cancel</button>
+    </div>
+    <div id="login-err" class="kpi-sub c-red mt-8"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+  const meta = {
+    overview: ["Overview & Live Simulator", "Runtime policy, Segregation of Duties, Kill Switch, RBAC, and tamper-evident compliance."],
+    approvals: ["Human-in-the-Loop Approvals", "Review paused agent calls, satisfy multi-person quorum, or trigger auto-escalations."],
+    agents: ["Kill Switch & Break-Glass Grants", "Freeze runaway agents instantly or issue audited temporary grants."],
+    policy: ["Policy Studio, Diff & Rollback", "Edit YAML policies, switch presets, inspect diffs, rollback versions, and dry-run test."],
+    audit: ["Audit Chain & Compliance Packs", "Verify SHA-256 chain integrity and export SOC 2 / ISO 27001 / OWASP LLM06 evidence."],
+    access: ["Users, API Tokens & Tenants", "Manage RBAC users, scoped service tokens, and isolated multi-tenant workspaces."],
+    integrate: ["Integrate (MCP / Python / TS / CI)", "Connect HTTP/stdio MCP servers, Python/TypeScript SDKs, Prometheus, and CI policy tests."],
+  };
+
+  let activeTab = "overview";
+  let jwtToken = localStorage.getItem("ag_jwt") || "";
+  let activeTenant = "default";
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+  function toast(msg, isErr = false) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.className = "toast" + (isErr ? " err" : "");
+    clearTimeout(window._tt);
+    window._tt = setTimeout(() => el.classList.add("hidden"), 3500);
+  }
+
+  async function api(path, opts = {}) {
+    const headers = { "Content-Type": "application/json", "X-Tenant-ID": activeTenant, ...(opts.headers || {}) };
+    if (jwtToken) headers["Authorization"] = "Bearer " + jwtToken;
+    const res = await fetch(path, { ...opts, headers });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    Object.keys(meta).forEach(k => document.getElementById("tab-" + k).classList.toggle("hidden", k !== tab));
+    document.getElementById("page-title").textContent = meta[tab][0];
+    document.getElementById("page-desc").textContent = meta[tab][1];
+    if (tab === "overview") refreshAll();
+    if (tab === "approvals") loadApprovals();
+    if (tab === "agents") loadAgentsTab();
+    if (tab === "policy") loadPolicy();
+    if (tab === "audit") loadAudit();
+    if (tab === "access") loadAccessTab();
+  }
+
+  document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+  document.getElementById("btn-refresh").addEventListener("click", refreshAll);
+  document.getElementById("btn-theme").addEventListener("click", () => document.body.classList.toggle("light"));
+  document.getElementById("btn-auth").addEventListener("click", () => {
+    if (jwtToken) { jwtToken = ""; localStorage.removeItem("ag_jwt"); document.getElementById("btn-auth").textContent = "Sign In"; toast("Signed out."); refreshAll(); }
+    else document.getElementById("login-modal").classList.remove("hidden");
+  });
+  document.getElementById("tenant-select").addEventListener("change", e => { activeTenant = e.target.value; refreshAll(); switchTab(activeTab); });
+  document.getElementById("approval-filter").addEventListener("change", loadApprovals);
+  document.getElementById("audit-filter").addEventListener("change", loadAudit);
+
+  // Keyboard triage on Approval Queue
+  document.addEventListener("keydown", e => {
+    if (activeTab !== "approvals" || ["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)) return;
+    const first = window._firstPendingApprovalId;
+    if (!first) return;
+    if (e.key.toLowerCase() === "a") vote(first, "approve");
+    if (e.key.toLowerCase() === "r") vote(first, "reject");
+  });
+
+  async function doLogin() {
+    try {
+      const r = await api("/v1/auth/login", { method: "POST", body: JSON.stringify({ email: document.getElementById("login-email").value, password: document.getElementById("login-pass").value }) });
+      jwtToken = r.access_token;
+      localStorage.setItem("ag_jwt", jwtToken);
+      document.getElementById("login-modal").classList.add("hidden");
+      document.getElementById("btn-auth").textContent = "Sign Out";
+      toast(`Signed in as ${r.user.email}`);
+      refreshAll();
+    } catch (err) { document.getElementById("login-err").textContent = err.message; }
+  }
+
+  async function loadTenantsDropdown() {
+    try {
+      const list = await api("/v1/tenants");
+      const sel = document.getElementById("tenant-select");
+      sel.innerHTML = list.map(t => `<option value="${esc(t.tenant_id)}" ${t.tenant_id === activeTenant ? "selected" : ""}>${esc(t.name)} (${esc(t.tenant_id)})</option>`).join("");
+    } catch {}
+  }
+
+  async function refreshAll() {
+    try {
+      const h = await fetch("/health").then(r => r.json());
+      if (h.oidc_enabled) document.getElementById("oidc-link").classList.remove("hidden");
+      if (jwtToken) document.getElementById("btn-auth").textContent = "Sign Out";
+      await loadTenantsDropdown();
+      const s = await api(`/v1/stats?tenant_id=${encodeURIComponent(activeTenant)}`);
+      document.getElementById("k-total").textContent = s.total_evaluations;
+      document.getElementById("k-allowed").textContent = s.allowed;
+      document.getElementById("k-pending").textContent = s.pending_approvals;
+      document.getElementById("k-blocked").textContent = s.blocked;
+      document.getElementById("k-sod").textContent = s.sod_violations;
+      document.getElementById("k-frozen").textContent = s.frozen_agents;
+      const np = document.getElementById("nav-pending"); np.textContent = s.pending_approvals; np.className = "badge-count" + (s.pending_approvals ? "" : " zero");
+      const nf = document.getElementById("nav-frozen"); nf.textContent = s.frozen_agents; nf.className = "badge-count" + (s.frozen_agents ? " red" : " zero");
+      document.getElementById("policy-pill").textContent = `Policy: ${s.policy_name} (${s.rules_count}r · ${s.sod_rules_count} SoD · ${s.rate_limits_count} RL)`;
+      const ip = document.getElementById("integrity-pill"); ip.className = "pill " + (s.audit_valid ? "ok" : "bad"); ip.innerHTML = `<span class="dot"></span>${s.audit_valid ? "Chain Verified" : "Chain Broken!"}`;
+      const events = await api(`/v1/audit?limit=8&tenant_id=${encodeURIComponent(activeTenant)}`);
+      document.getElementById("recent-feed").innerHTML = events.length ? events.map(e => `
+        <div class="sim-step"><div style="min-width:0"><div style="font-weight:600">${esc(e.tool || e.event_type)}</div><div class="kpi-sub">${esc(e.agent_id || e.actor || "system")} · ${esc(e.rule_id || e.event_type)}</div></div><span class="tag tag-${esc(e.action || 'low')}">${esc((e.action || e.event_type).replace('_',' '))}</span></div>
+      `).join("") : `<div class="empty">No events yet.</div>`;
+    } catch (err) { toast(err.message, true); }
+  }
+
+  async function runSim(scenario) {
+    try {
+      const data = await api(`/v1/simulate?tenant_id=${encodeURIComponent(activeTenant)}`, { method: "POST", body: JSON.stringify({ scenario }) });
+      document.getElementById("sim-output").innerHTML = data.results.map(i => {
+        const r = i.result;
+        return `<div class="sim-step"><div style="min-width:0"><div style="font-weight:600">${esc(i.label)} <span class="tag tag-${esc(r.rule_type)}">${esc(r.rule_type)}</span></div><div class="kpi-sub mono">${esc(i.agent_id)} → ${esc(i.tool)}</div><div style="font-size:12px;margin-top:3px">${esc(r.reason)}</div></div><span class="tag tag-${esc(r.action)}">${esc(r.action.replace('_',' '))}</span></div>`;
+      }).join("");
+      toast(`Simulated ${data.steps_executed} step(s).`); refreshAll();
+    } catch (err) { toast(err.message, true); }
+  }
+
+  async function loadApprovals() {
+    const status = document.getElementById("approval-filter").value;
+    const list = await api(`/v1/approvals?tenant_id=${encodeURIComponent(activeTenant)}${status ? "&status=" + status : ""}`);
+    window._firstPendingApprovalId = list.find(a => a.status === "pending")?.approval_id || null;
+    document.getElementById("approvals-list").innerHTML = list.length ? list.map(a => {
+      const appCount = a.votes.filter(v => v.decision === "approve").length;
+      const escTag = a.escalation_level > 0 ? `<span class="tag tag-critical">ESCALATED</span>` : "";
+      const controls = a.status === "pending" ? `<div class="row-gap mt-8"><input id="rev-${a.approval_id}" value="sarah.chen" style="max-width:150px" /><input id="note-${a.approval_id}" placeholder="Note / ticket ref" style="flex:1" /><button class="btn btn-approve btn-sm" onclick="vote('${a.approval_id}','approve')">Approve</button><button class="btn btn-reject btn-sm" onclick="vote('${a.approval_id}','reject')">Reject</button></div>` : "";
+      return `<div class="approval-card"><div class="row-gap" style="justify-content:space-between"><div class="row-gap"><span class="tag tag-${esc(a.status)}">${esc(a.status)}</span><span class="tag tag-${esc(a.severity)}">${esc(a.severity)}</span>${escTag}<strong class="mono">${esc(a.tool)}</strong></div><span class="kpi-sub mono">${esc(a.approval_id)} · ${appCount}/${a.quorum} · Roles: ${esc(a.required_roles.join(", "))}</span></div><div class="mt-8">${esc(a.reason)}</div><pre class="json">${esc(JSON.stringify(a.arguments_redacted, null, 2))}</pre>${controls}</div>`;
+    }).join("") : `<div class="empty">No approval requests.</div>`;
+  }
+
+  async function vote(id, decision) {
+    try {
+      const reviewer = document.getElementById(`rev-${id}`)?.value || "reviewer";
+      const note = document.getElementById(`note-${id}`)?.value || "";
+      const r = await api(`/v1/approvals/${id}/decision`, { method: "POST", body: JSON.stringify({ reviewer, role: "approver", decision, note }) });
+      toast(`${id} is now '${r.status}'`); loadApprovals(); refreshAll();
+    } catch (err) { toast(err.message, true); }
+  }
+
+  async function runEscalations() {
+    const r = await api("/v1/approvals/escalate", { method: "POST" });
+    toast(`Escalated ${r.escalated_count} overdue approval(s).`); loadApprovals();
+  }
+
+  async function loadAgentsTab() {
+    const [reg, frozen, grants] = await Promise.all([
+      api(`/v1/agents?tenant_id=${encodeURIComponent(activeTenant)}`),
+      api(`/v1/agents/frozen?tenant_id=${encodeURIComponent(activeTenant)}`),
+      api(`/v1/break-glass?tenant_id=${encodeURIComponent(activeTenant)}`),
+    ]);
+    document.getElementById("registered-agents-list").innerHTML = reg.length ? reg.map(a => `
+      <div class="sim-step"><div><strong class="mono">${esc(a.agent_id)}</strong> <span class="tag ${a.status === 'active' ? 'tag-allow' : 'tag-rejected'}">${esc(a.status)}</span><div class="kpi-sub">Role: <strong>${esc(a.assigned_role)}</strong> · Tools: ${esc(a.permitted_tools.join(', '))} ${a.max_tx_amount ? '· Max $' + a.max_tx_amount : ''} ${a.bound_token_id ? '· Token: ' + esc(a.bound_token_id) : ''}</div></div>${a.status === 'active' ? `<button class="btn btn-reject btn-sm" onclick="revokeRegAgent('${esc(a.agent_id)}')">Revoke</button>` : ''}</div>
+    `).join("") : `<div class="empty">No registered agents yet.</div>`;
+    document.getElementById("frozen-list").innerHTML = frozen.length ? frozen.map(f => `
+      <div class="sim-step"><div><strong class="mono c-red">${esc(f.agent_id)}</strong><div class="kpi-sub">${esc(f.reason)} · by ${esc(f.frozen_by)}</div></div><button class="btn btn-approve btn-sm" onclick="unfreezeAgent('${esc(f.agent_id)}')">Unfreeze</button></div>
+    `).join("") : `<div class="empty">No agents frozen.</div>`;
+    document.getElementById("bg-list").innerHTML = grants.length ? grants.map(g => `
+      <div class="sim-step"><div><strong class="mono">${esc(g.agent_id)}</strong> <span class="tag ${g.active ? 'tag-break_glass' : 'tag-expired'}">${g.active ? 'ACTIVE' : 'ENDED'}</span><div class="kpi-sub">Tools: ${esc(g.tools.join(', '))} · ${esc(g.reason)}</div></div>${g.active ? `<button class="btn btn-reject btn-sm" onclick="revokeBG('${esc(g.grant_id)}')">Revoke</button>` : ''}</div>
+    `).join("") : `<div class="empty">No break-glass grants.</div>`;
+  }
+
+  async function registerAgent() {
+    try {
+      const tools = document.getElementById("reg-agent-tools").value.split(",").map(s => s.trim()).filter(Boolean);
+      const maxRaw = document.getElementById("reg-agent-max").value.trim();
+      await api("/v1/agents", { method: "POST", body: JSON.stringify({ agent_id: document.getElementById("reg-agent-id").value.trim(), display_name: document.getElementById("reg-agent-name").value.trim() || document.getElementById("reg-agent-id").value.trim(), assigned_role: document.getElementById("reg-agent-role").value.trim() || "agent", permitted_tools: tools.length ? tools : ["*"], max_tx_amount: maxRaw ? Number(maxRaw) : null, bound_token_id: document.getElementById("reg-agent-tok").value.trim() || null, tenant_id: activeTenant }) });
+      toast("Agent registered."); loadAgentsTab();
+    } catch (err) { toast(err.message, true); }
+  }
+  async function revokeRegAgent(id) { await api(`/v1/agents/${encodeURIComponent(id)}/revoke?tenant_id=${encodeURIComponent(activeTenant)}`, { method: "POST" }); toast(`Revoked ${id}`); loadAgentsTab(); }
+  async function freezeAgent() {
+    try {
+      const agent_id = document.getElementById("freeze-agent-id").value.trim();
+      const reason = document.getElementById("freeze-reason").value.trim() || "Emergency freeze";
+      await api(`/v1/agents/freeze?tenant_id=${encodeURIComponent(activeTenant)}`, { method: "POST", body: JSON.stringify({ agent_id, reason }) });
+      toast(`Kill switch activated for ${agent_id}`); loadAgentsTab(); refreshAll();
+    } catch (err) { toast(err.message, true); }
+  }
+  async function unfreezeAgent(agent_id) {
+    await api(`/v1/agents/unfreeze?tenant_id=${encodeURIComponent(activeTenant)}`, { method: "POST", body: JSON.stringify({ agent_id, reason: "Lifted via console" }) });
+    toast(`Unfroze ${agent_id}`); loadAgentsTab(); refreshAll();
+  }
+  async function createBreakGlass() {
+    try {
+      const tools = document.getElementById("bg-tools").value.split(",").map(s => s.trim()).filter(Boolean);
+      await api(`/v1/break-glass?tenant_id=${encodeURIComponent(activeTenant)}`, { method: "POST", body: JSON.stringify({ agent_id: document.getElementById("bg-agent").value.trim(), tools, reason: document.getElementById("bg-reason").value.trim(), duration_seconds: Number(document.getElementById("bg-dur").value || 1800) }) });
+      toast("Break-glass grant issued."); loadAgentsTab();
+    } catch (err) { toast(err.message, true); }
+  }
+  async function revokeBG(id) { await api(`/v1/break-glass/${id}?tenant_id=${encodeURIComponent(activeTenant)}`, { method: "DELETE" }); toast("Grant revoked."); loadAgentsTab(); }
+
+  async function loadPolicy() {
+    const [pol, presets, hist] = await Promise.all([
+      api(`/v1/policy?tenant_id=${encodeURIComponent(activeTenant)}`),
+      api("/v1/policies/presets"),
+      api(`/v1/policy/history?tenant_id=${encodeURIComponent(activeTenant)}`),
+    ]);
+    document.getElementById("policy-editor").value = pol.yaml_content;
+    document.getElementById("policy-msg").textContent = `Active: ${pol.name} v${pol.version} · Hidden tools: ${(pol.hidden_tools || []).join(", ") || "none"}`;
+    document.getElementById("preset-select").innerHTML = presets.map(p => `<option value="${esc(p.filename)}">${esc(p.filename)}</option>`).join("");
+    document.getElementById("policy-history-list").innerHTML = hist.map((v, idx) => {
+      const prev = hist[idx + 1];
+      return `<div class="sim-step"><div><strong class="mono">v${v.version_num}</strong> ${v.is_active ? '<span class="tag tag-allow">ACTIVE</span>' : ''}<div class="kpi-sub">${esc(v.name)} · ${esc(v.updated_by)} · ${esc(v.sha256_hash.slice(0,10))}</div></div><div class="row-gap">${prev ? `<button class="btn btn-sm" onclick="viewDiff(${prev.version_num},${v.version_num})">Diff</button>` : ''}${!v.is_active ? `<button class="btn btn-sm" onclick="rollbackVer(${v.version_num})">Rollback</button>` : ''}</div></div>`;
+    }).join("");
+  }
+  async function loadSelectedPreset() {
+    const file = document.getElementById("preset-select").value;
+    await api(`/v1/policies/presets/${encodeURIComponent(file)}/load?tenant_id=${encodeURIComponent(activeTenant)}`, { method: "POST" });
+    toast(`Preset ${file} applied.`); loadPolicy(); refreshAll();
+  }
+  async function savePolicy() {
+    try {
+      const r = await api(`/v1/policy?tenant_id=${encodeURIComponent(activeTenant)}`, { method: "PUT", body: JSON.stringify({ yaml_content: document.getElementById("policy-editor").value, updated_by: "console-admin" }) });
+      toast(`Applied policy rev v${r.version_num}`); loadPolicy(); refreshAll();
+    } catch (err) { toast(err.message, true); }
+  }
+  async function viewDiff(a, b) {
+    const r = await api(`/v1/policy/diff?from_version=${a}&to_version=${b}&tenant_id=${encodeURIComponent(activeTenant)}`);
+    const box = document.getElementById("policy-diff-box"); box.textContent = r.diff; box.classList.remove("hidden");
+  }
+  async function rollbackVer(v) {
+    await api(`/v1/policy/rollback/${v}?tenant_id=${encodeURIComponent(activeTenant)}`, { method: "POST" });
+    toast(`Rolled back to v${v}`); loadPolicy(); refreshAll();
+  }
+  async function runDryTest() {
+    try {
+      const r = await api(`/v1/evaluate`, { method: "POST", body: JSON.stringify({ tenant_id: activeTenant, agent_id: document.getElementById("test-agent").value, agent_role: document.getElementById("test-role").value, tool: document.getElementById("test-tool").value, arguments: JSON.parse(document.getElementById("test-args").value), dry_run: true }) });
+      document.getElementById("test-result").innerHTML = `<div class="approval-card" style="margin:0"><span class="tag tag-${esc(r.action)}">${esc(r.action)}</span> <span class="mono kpi-sub">${esc(r.rule_id)} (${esc(r.rule_type)})</span><div class="mt-8">${esc(r.reason)}</div></div>`;
+    } catch (err) { toast(err.message, true); }
+  }
+
+  async function loadAudit() {
+    const action = document.getElementById("audit-filter").value;
+    const events = await api(`/v1/audit?limit=150&tenant_id=${encodeURIComponent(activeTenant)}${action ? "&action=" + action : ""}`);
+    document.getElementById("audit-tbody").innerHTML = events.length ? events.map(e => `
+      <tr><td class="mono">${e.id}</td><td class="mono" style="white-space:nowrap">${esc(e.timestamp.replace("T"," ").slice(0,19))}</td><td class="mono">${esc(e.event_type)}</td><td><div class="mono"><strong>${esc(e.tool || "—")}</strong></div><div class="kpi-sub">${esc(e.agent_id || e.actor || "system")}</div></td><td>${e.action ? `<span class="tag tag-${esc(e.action)}">${esc(e.action)}</span>` : "—"}</td><td style="max-width:340px"><div class="kpi-sub mono">${esc(e.rule_id || "")}</div>${esc(e.reason)}</td><td class="mono" style="color:var(--muted)">${esc(e.event_hash.slice(0,12))}…</td></tr>
+    `).join("") : `<tr><td colspan="7" class="empty">No audit events yet.</td></tr>`;
+  }
+  async function verifyChain() {
+    const r = await api(`/v1/audit/verify?tenant_id=${encodeURIComponent(activeTenant)}`);
+    const b = document.getElementById("verify-banner"); b.className = `pill ${r.valid ? "ok" : "bad"} mb-10`; b.innerHTML = `<span class="dot"></span>${esc(r.detail)}`;
+    toast(r.valid ? "Audit chain verified!" : "Tampering detected!", !r.valid);
+  }
+  function downloadCompliance(fmt) {
+    window.location.href = `/v1/compliance/export?format=${fmt}&tenant_id=${encodeURIComponent(activeTenant)}`;
+  }
+
+  async function loadAccessTab() {
+    const [users, tokens, tenants] = await Promise.all([api("/v1/users"), api("/v1/tokens"), api("/v1/tenants")]);
+    document.getElementById("users-list").innerHTML = users.length ? users.map(u => `<div class="sim-step"><div><strong>${esc(u.email)}</strong> <span class="kpi-sub">(${esc(u.roles.join(", "))})</span></div><span class="tag tag-allow">${esc(u.auth_provider)}</span></div>`).join("") : `<div class="empty">No local users yet.</div>`;
+    document.getElementById("tokens-list").innerHTML = tokens.length ? tokens.map(t => `<div class="sim-step"><div><strong class="mono">${esc(t.name)}</strong> <span class="kpi-sub mono">${esc(t.token_prefix)}…</span></div>${t.revoked ? '<span class="tag tag-rejected">REVOKED</span>' : `<button class="btn btn-reject btn-sm" onclick="revokeTok('${esc(t.token_id)}')">Revoke</button>`}</div>`).join("") : `<div class="empty">No API tokens yet.</div>`;
+    document.getElementById("tenants-list").innerHTML = tenants.map(t => `<span class="pill" style="margin-right:6px">${esc(t.name)} (<span class="mono">${esc(t.tenant_id)}</span>)</span>`).join("");
+  }
+  async function createUser() {
+    try {
+      const extIds = (document.getElementById("u-ext")?.value || "").split(",").map(s => s.trim()).filter(Boolean);
+      await api("/v1/users", { method: "POST", body: JSON.stringify({ email: document.getElementById("u-email").value, display_name: document.getElementById("u-name").value, password: document.getElementById("u-pass").value, roles: document.getElementById("u-roles").value.split(",").map(s => s.trim()).filter(Boolean), external_identities: extIds, tenant_id: activeTenant }) });
+      toast("User created."); loadAccessTab();
+    } catch (err) { toast(err.message, true); }
+  }
+  async function createToken() {
+    try {
+      const r = await api("/v1/tokens", { method: "POST", body: JSON.stringify({ name: document.getElementById("t-name").value, roles: document.getElementById("t-roles").value.split(",").map(s => s.trim()).filter(Boolean), tenant_id: activeTenant }) });
+      const box = document.getElementById("new-token-box");
+      box.className = "approval-card mb-10";
+      box.innerHTML = `<div class="kpi-sub"><strong>Copy now (shown once):</strong></div><pre class="json">${esc(r.token)}</pre>`;
+      toast("API token generated."); loadAccessTab();
+    } catch (err) { toast(err.message, true); }
+  }
+  async function revokeTok(id) { await api(`/v1/tokens/${id}`, { method: "DELETE" }); toast("Token revoked."); loadAccessTab(); }
+  async function createTenant() {
+    try {
+      await api("/v1/tenants", { method: "POST", body: JSON.stringify({ tenant_id: document.getElementById("ten-id").value.trim(), name: document.getElementById("ten-name").value.trim() }) });
+      toast("Tenant workspace created."); await loadTenantsDropdown(); loadAccessTab();
+    } catch (err) { toast(err.message, true); }
+  }
+
+  refreshAll();
+</script>
+</body>
+</html>

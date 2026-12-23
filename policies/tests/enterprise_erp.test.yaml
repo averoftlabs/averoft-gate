@@ -1,0 +1,66 @@
+# CI/CD Policy Regression Test Suite
+# Run with: averoft-gate test-policy policies/enterprise_erp.yaml policies/tests/enterprise_erp.test.yaml
+
+tests:
+  - name: "Read-only vendor lookup is allowed"
+    agent_id: "proc-agent"
+    tool: "get_vendor_details"
+    arguments:
+      vendor_id: "V-100"
+    expected_action: "allow"
+    expected_rule_id: "allow-read-only"
+
+  - name: "Payroll bank file export is strictly denied"
+    agent_id: "hr-agent"
+    tool: "export_payroll_bank_file"
+    arguments:
+      department: "ALL"
+    expected_action: "deny"
+    expected_rule_id: "block-payroll-export"
+
+  - name: "Destructive SQL DROP TABLE is denied"
+    agent_id: "bi-agent"
+    tool: "execute_query"
+    arguments:
+      query: "DROP TABLE invoices;"
+    expected_action: "deny"
+    expected_rule_id: "block-destructive-sql"
+
+  - name: "PO >= $25,000 requires executive quorum (not downgraded by spend cap)"
+    agent_id: "fin-agent"
+    tool: "approve_purchase_order"
+    arguments:
+      po_id: "PO-HIGH-1"
+      amount: 32000
+    expected_action: "require_approval"
+    expected_rule_id: "executive-quorum-po"
+
+  - name: "Same agent creating and approving same PO triggers SoD deny"
+    steps:
+      - agent_id: "buyer-1"
+        tool: "create_purchase_order"
+        arguments:
+          po_id: "PO-SOD-9"
+          amount: 1200
+      - agent_id: "buyer-1"
+        tool: "approve_purchase_order"
+        arguments:
+          po_id: "PO-SOD-9"
+          amount: 1200
+    expected_action: "deny"
+    expected_rule_id: "sod-po-creator-cannot-approve"
+
+  - name: "Split POs exceeding $10,000 rolling 24h cap escalate to approval"
+    steps:
+      - agent_id: "smurf-1"
+        tool: "create_purchase_order"
+        arguments:
+          po_id: "PO-S1"
+          amount: 6500
+      - agent_id: "smurf-1"
+        tool: "create_purchase_order"
+        arguments:
+          po_id: "PO-S2"
+          amount: 5500
+    expected_action: "require_approval"
+    expected_rule_id: "spend-daily-po-agent-cap"

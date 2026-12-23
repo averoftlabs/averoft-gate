@@ -1,0 +1,50 @@
+version: "1.0"
+name: "devops-guard"
+description: "Runtime guardrails for coding, CI/CD, and cloud infrastructure AI agents."
+default_action: require_approval
+default_reason: "Unclassified infrastructure/coding action held for engineering review."
+
+sod_rules:
+  - id: author-cannot-merge-prod
+    name: "PR Author Agent Cannot Merge to Production"
+    prior_tool: "open_pull_request"
+    blocked_tool: "merge_pull_request"
+    resource_field: "pr_id"
+    scope: agent
+    window_hours: 168
+    action: deny
+    severity: critical
+    reason: "SoD violation: the agent that opened a PR cannot merge it without independent review."
+
+rules:
+  - id: block-prod-destroy
+    name: "Block Destructive Cloud / Repo Commands"
+    priority: 1000
+    severity: critical
+    match:
+      tools: ["terraform_destroy*", "delete_repository", "drop_database*", "kubectl_delete_namespace"]
+    action: deny
+    reason: "Irreversible infrastructure destruction is blocked."
+
+  - id: approve-prod-deploy
+    name: "Require Lead Approval for Production Deploys"
+    priority: 800
+    severity: high
+    match:
+      tools: ["deploy_*", "apply_migration*"]
+      environments: ["production", "prod"]
+    action: require_approval
+    reason: "Production deployments require human engineering approval."
+    approval:
+      required_roles: ["tech_lead", "sre"]
+      quorum: 1
+      ttl_seconds: 1800
+
+  - id: allow-read-tools
+    name: "Allow read-only repo & log tools"
+    priority: 100
+    severity: low
+    match:
+      tools: ["get_*", "read_*", "list_*", "search_*", "tail_logs"]
+    action: allow
+    reason: "Read-only developer tool allowed."
